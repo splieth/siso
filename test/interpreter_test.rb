@@ -49,6 +49,18 @@ class InterpreterTest < Minitest::Test
     assert_equal "\x02".b, output
   end
 
+  def test_rejects_a_closing_bracket_without_an_opening_one
+    code = "+]"
+    error = assert_raises(Siso::Interpreter::Error) { Siso::Interpreter.run(code) }
+    assert_equal "unmatched ] at offset 1", error.message
+  end
+
+  def test_rejects_an_opening_bracket_without_a_closing_one
+    code = ".[[-]"
+    error = assert_raises(Siso::Interpreter::Error) { Siso::Interpreter.run(code) }
+    assert_equal "unmatched [ at offset 1", error.message
+  end
+
   def test_allows_reaching_the_last_cell
     code = ">" * 29_999 + "+."
     output = Siso::Interpreter.run(code)
