@@ -20,15 +20,15 @@ module Siso
       pointer = 0
       pc = 0
       input = input.bytes
-      output = +""
+      output = +"".b
 
       while pc < @code.length
         case @code[pc]
-        when "+" then tape[pointer] = (tape[pointer] + 1) % 256
-        when "-" then tape[pointer] = (tape[pointer] - 1) % 256
+        when "+" then tape[pointer] = (tape[pointer] + 1) & 255
+        when "-" then tape[pointer] = (tape[pointer] - 1) & 255
         when ">" then pointer += 1
         when "<" then pointer -= 1
-        when "." then output << tape[pointer].chr
+        when "." then output << tape[pointer]
         when "," then tape[pointer] = input.shift || 0
         when "[" then pc = @jumps[pc] if tape[pointer].zero?
         when "]" then pc = @jumps[pc] unless tape[pointer].zero?
