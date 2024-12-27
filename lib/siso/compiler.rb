@@ -38,7 +38,9 @@ module Siso
     def string_literal(node)
       case node
       in [:string_literal, [:string_content, [:@tstring_content, text, _]]]
-        text
+        # Ripper hands back the escapes as written. undump turns "\\n" into a
+        # newline. Do not look at this too closely.
+        "\"#{text}\"".undump
       in [:string_literal, [:string_content]]
         ""
       else

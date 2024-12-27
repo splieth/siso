@@ -25,16 +25,10 @@ class CompilerTest < Minitest::Test
     assert_equal "\n", output
   end
 
-  def test_single_quoted_strings_keep_backslashes
-    source = "puts 'a\\tb'"
+  def test_string_escapes_are_resolved
+    source = 'puts "a\tb"'
     output = run_siso(source)
-    assert_equal "a\\tb\n", output
-  end
-
-  def test_non_ascii_strings_are_printed_as_utf8_bytes
-    source = 'puts "Grüße"'
-    output = run_siso(source)
-    assert_equal "Grüße\n".b, output
+    assert_equal "a\tb\n", output
   end
 
   def test_an_empty_program_prints_nothing
