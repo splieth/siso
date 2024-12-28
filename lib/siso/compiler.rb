@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "ripper"
+require "prism"
 
 module Siso
   class CompileError < StandardError; end
@@ -12,40 +12,37 @@ module Siso
     end
 
     def compile
-      sexp = Ripper.sexp(@source) or raise CompileError, "syntax error"
-      _program, statements = sexp
-      statements.each { |statement| compile_statement(statement) }
+      result = Prism.parse(@source)
+      raise CompileError, result.errors.first.message if result.failure?
+
+      result.value.statements.body.each { |node| compile_statement(node) }
       @code
     end
 
     private
 
-    # puts "hi" comes out as
-    # [:command, [:@ident, "puts", [1, 0]], [:args_add_block, [[:string_literal, ...]], false]]
-    def compile_statement(statement)
-      case statement
-      in [:command, [:@ident, "puts" | "print" => name, _], [:args_add_block, [argument], false]]
-        text = string_literal(argument)
-        text += "\n" if name == "puts"
-        print_string(text)
-      in [:void_stmt]
-        nil
+    def compile_statement(node)
+      case node
+      when Prism::CallNode
+        compile_output(node)
       else
-        raise CompileError, "no idea what this is: #{statement.inspect}"
+        raise CompileError, "not supported: #{node.type}"
       end
     end
 
+    def compile_output(node)
+      raise CompileError, "only puts and print" unless %i[puts print].include?(node.name)
+
+      arguments = node.arguments&.arguments || []
+      text = arguments.map { |argument| string_literal(argument) }.join
+      text += "\n" if node.name == :puts && !text.end_with?("\n")
+      print_string(text)
+    end
+
     def string_literal(node)
-      case node
-      in [:string_literal, [:string_content, [:@tstring_content, text, _]]]
-        # Ripper hands back the escapes as written. undump turns "\\n" into a
-        # newline. Do not look at this too closely.
-        "\"#{text}\"".undump
-      in [:string_literal, [:string_content]]
-        ""
-      else
-        raise CompileError, "only string literals, got #{node.inspect}"
-      end
+      raise CompileError, "only string literals for now" unless node.is_a?(Prism::StringNode)
+
+      node.unescaped
     end
 
     def print_string(text)
