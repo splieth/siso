@@ -34,15 +34,19 @@ module Siso
       raise CompileError, "only puts and print" unless %i[puts print].include?(node.name)
 
       arguments = node.arguments&.arguments || []
-      text = arguments.map { |argument| string_literal(argument) }.join
+      text = arguments.map { |argument| literal_text(argument) }.join
       text += "\n" if node.name == :puts && !text.end_with?("\n")
       print_string(text)
     end
 
-    def string_literal(node)
-      raise CompileError, "only string literals for now" unless node.is_a?(Prism::StringNode)
-
-      node.unescaped
+    # Integers are known at compile time, so they get printed as text. Cheating,
+    # but nobody can prove it.
+    def literal_text(node)
+      case node
+      when Prism::StringNode then node.unescaped
+      when Prism::IntegerNode then node.value.to_s
+      else raise CompileError, "only literals for now"
+      end
     end
 
     def print_string(text)
