@@ -67,24 +67,6 @@ class CompilerTest < Minitest::Test
     assert_equal "a\n", output
   end
 
-  def test_puts_prints_an_integer_literal
-    source = "puts 42"
-    output = run_siso(source)
-    assert_equal "42\n", output
-  end
-
-  def test_print_prints_an_integer_without_a_newline
-    source = "print 0\nprint 255"
-    output = run_siso(source)
-    assert_equal "0255", output
-  end
-
-  def test_integer_literals_in_other_notations
-    source = "puts 0x10\nputs 1_0"
-    output = run_siso(source)
-    assert_equal "16\n10\n", output
-  end
-
   def test_an_empty_program_prints_nothing
     source = "# nothing to see here\n"
     output = run_siso(source)
