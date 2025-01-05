@@ -99,6 +99,13 @@ module Siso
       case node.name
       when :+
         move(right, left)
+      when :-
+        go(right)
+        @code << "["
+        dec(right)
+        dec(left)
+        go(right)
+        @code << "]"
       else
         raise CompileError, "operator #{node.name} is not supported"
       end
