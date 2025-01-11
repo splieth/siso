@@ -5,162 +5,102 @@ require "prism"
 module Siso
   class CompileError < StandardError; end
 
+  # Walks the Prism tree and tells the assembler what to do.
   class Compiler
-    # Variables live left of this, temporaries right of it. 64 variables
-    # ought to be enough for anybody.
-    TEMP_START = 64
+    ARITHMETIC = { :+ => :add, :- => :sub }.freeze
+    OUTPUT_METHODS = %i[puts print].freeze
 
     def initialize(source)
       @source = source
-      @code = +""
-      @pointer = 0
-      @variables = {}
-      @temps = 0
+      @asm = Assembler.new
+      @variables = {} # name => cell
     end
 
     def compile
       result = Prism.parse(@source)
-      raise CompileError, result.errors.first.message if result.failure?
+      raise CompileError, "syntax error: #{result.errors.first.message}" if result.failure?
 
-      result.value.statements.body.each { |node| compile_statement(node) }
-      @code
+      compile_statements(result.value.statements)
+      @asm.code
     end
 
     private
 
+    def compile_statements(statements)
+      statements&.body&.each { |node| compile_statement(node) }
+    end
+
     def compile_statement(node)
       case node
       when Prism::LocalVariableWriteNode
-        value = compile_expression(node.value)
-        cell = (@variables[node.name] ||= @variables.size)
-        go(cell)
-        @code << "[-]"
-        move(value, cell)
-        release(value)
+        assign(node.name, compile_expression(node.value))
       when Prism::CallNode
-        compile_output(node)
+        output_call?(node) ? compile_output(node) : @asm.discard(compile_expression(node))
       else
-        raise CompileError, "not supported: #{node.type}"
+        @asm.discard(compile_expression(node))
       end
+    end
+
+    def assign(name, value)
+      variable = (@variables[name] ||= @asm.alloc)
+      @asm.clear(variable)
+      @asm.move(value, variable)
+      @asm.free(value)
+    end
+
+    def output_call?(node)
+      node.receiver.nil? && OUTPUT_METHODS.include?(node.name)
     end
 
     def compile_output(node)
-      unless node.receiver.nil? && %i[puts print].include?(node.name)
-        raise CompileError, "only puts and print"
-      end
-
       arguments = node.arguments&.arguments || []
-      arguments.each do |argument|
-        if argument.is_a?(Prism::StringNode)
-          print_string(argument.unescaped)
-        else
-          # TODO: decimal. For now you get the raw byte, so 65 is "A".
-          cell = compile_expression(argument)
-          go(cell)
-          @code << ".[-]"
-          release(cell)
-        end
-      end
+      raise CompileError, "#{node.name} takes at most one argument" if arguments.length > 1
 
-      last = arguments.last
-      ends_with_newline = last.is_a?(Prism::StringNode) && last.unescaped.end_with?("\n")
-      print_string("\n") if node.name == :puts && !ends_with_newline
+      newline = node.name == :puts
+      argument = arguments.first
+      case argument
+      when nil
+        @asm.print_string("\n") if newline
+      when Prism::StringNode
+        text = argument.unescaped
+        text += "\n" if newline && !text.end_with?("\n")
+        @asm.print_string(text)
+      else
+        # Still the raw byte. 65 is "A". One day.
+        @asm.print_byte(compile_expression(argument))
+        @asm.print_string("\n") if newline
+      end
     end
 
-    # Returns a temporary cell holding the value.
+    # Returns a fresh cell with the value. The caller frees it.
     def compile_expression(node)
       case node
-      when Prism::IntegerNode
-        cell = temp
-        inc(cell, node.value)
-        cell
-      when Prism::LocalVariableReadNode
-        source = @variables.fetch(node.name) { raise CompileError, "unknown variable #{node.name}" }
-        cell = temp
-        scratch = temp
-        move(source, cell, scratch)
-        move(scratch, source)
-        release(scratch)
-        cell
-      when Prism::ParenthesesNode
-        compile_expression(node.body.body.first)
-      when Prism::CallNode
-        compile_operator(node)
-      else
-        raise CompileError, "not supported: #{node.type}"
+      when Prism::IntegerNode then @asm.alloc.tap { |cell| @asm.inc(cell, node.value) }
+      when Prism::LocalVariableReadNode then read_variable(node.name)
+      when Prism::ParenthesesNode then compile_expression(node.body.body.first)
+      when Prism::CallNode then compile_call(node)
+      else raise CompileError, "not supported: #{node.type}"
       end
     end
 
-    def compile_operator(node)
-      raise CompileError, "#{node.name} is not an operator" unless node.receiver
+    def read_variable(name)
+      variable = @variables.fetch(name) { raise CompileError, "undefined variable #{name}" }
+      @asm.alloc.tap { |cell| @asm.copy(variable, cell) }
+    end
 
-      left = compile_expression(node.receiver)
-      right = compile_expression(node.arguments.arguments.first)
-      case node.name
-      when :+
-        move(right, left)
-      when :-
-        go(right)
-        @code << "["
-        dec(right)
-        dec(left)
-        go(right)
-        @code << "]"
-      else
-        raise CompileError, "operator #{node.name} is not supported"
+    def compile_call(node)
+      arguments = node.arguments&.arguments || []
+      unless node.receiver && arguments.length == 1
+        raise CompileError, "calls to #{node.name} are not supported"
       end
-      release(right)
-      left
+
+      arithmetic(node.name, compile_expression(node.receiver), compile_expression(arguments.first))
     end
 
-    def temp
-      cell = TEMP_START + @temps
-      @temps += 1
-      cell
-    end
+    def arithmetic(operator, left, right)
+      raise CompileError, "operator #{operator} is not supported" unless ARITHMETIC.key?(operator)
 
-    def release(cell)
-      @temps -= 1
-      raise "released cell #{cell} out of order" unless cell == TEMP_START + @temps
-    end
-
-    def move(source, *targets)
-      go(source)
-      @code << "["
-      dec(source)
-      targets.each { |target| inc(target) }
-      go(source)
-      @code << "]"
-    end
-
-    def inc(cell, amount = 1)
-      go(cell)
-      @code << "+" * amount
-    end
-
-    def dec(cell, amount = 1)
-      go(cell)
-      @code << "-" * amount
-    end
-
-    def go(cell)
-      distance = cell - @pointer
-      @code << (distance.positive? ? ">" * distance : "<" * -distance)
-      @pointer = cell
-    end
-
-    def print_string(text)
-      cell = temp
-      go(cell)
-      current = 0
-      text.each_byte do |byte|
-        diff = byte - current
-        @code << (diff.positive? ? "+" * diff : "-" * -diff)
-        @code << "."
-        current = byte
-      end
-      @code << "[-]"
-      release(cell)
+      @asm.public_send(ARITHMETIC[operator], left, right)
     end
   end
 
