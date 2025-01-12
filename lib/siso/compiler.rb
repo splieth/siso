@@ -34,6 +34,9 @@ module Siso
       case node
       when Prism::LocalVariableWriteNode
         assign(node.name, compile_expression(node.value))
+      when Prism::LocalVariableOperatorWriteNode
+        current = read_variable(node.name)
+        assign(node.name, arithmetic(node.binary_operator, current, compile_expression(node.value)))
       when Prism::CallNode
         output_call?(node) ? compile_output(node) : @asm.discard(compile_expression(node))
       else
