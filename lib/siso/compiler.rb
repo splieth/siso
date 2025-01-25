@@ -14,6 +14,7 @@ module Siso
       @source = source
       @asm = Assembler.new
       @variables = {} # name => cell
+      @stack = Stack.new(@asm)
     end
 
     def compile
@@ -78,7 +79,7 @@ module Siso
     # Returns a fresh cell with the value. The caller frees it.
     def compile_expression(node)
       case node
-      when Prism::IntegerNode then @asm.alloc.tap { |cell| @asm.inc(cell, node.value) }
+      when Prism::IntegerNode then @stack.push(node.value)
       when Prism::LocalVariableReadNode then read_variable(node.name)
       when Prism::ParenthesesNode then compile_expression(node.body.body.first)
       when Prism::CallNode then compile_call(node)
@@ -103,7 +104,7 @@ module Siso
     def arithmetic(operator, left, right)
       raise CompileError, "operator #{operator} is not supported" unless ARITHMETIC.key?(operator)
 
-      @asm.public_send(ARITHMETIC[operator], left, right)
+      @stack.binary(ARITHMETIC[operator])
     end
   end
 
