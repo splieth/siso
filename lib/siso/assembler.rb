@@ -88,6 +88,18 @@ module Siso
       target
     end
 
+    def mul(target, operand)
+      remaining = alloc
+      move(target, remaining)
+      while_nonzero(remaining) do
+        dec(remaining)
+        copy(operand, target)
+      end
+      free(remaining)
+      discard(operand)
+      target
+    end
+
     def discard(cell)
       clear(cell)
       free(cell)

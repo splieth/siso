@@ -7,7 +7,7 @@ module Siso
 
   # Walks the Prism tree and tells the assembler what to do.
   class Compiler
-    ARITHMETIC = { :+ => :add, :- => :sub }.freeze
+    ARITHMETIC = { :+ => :add, :- => :sub, :* => :mul }.freeze
     OUTPUT_METHODS = %i[puts print].freeze
 
     def initialize(source)
