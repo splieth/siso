@@ -105,6 +105,45 @@ module Siso
       free(cell)
     end
 
+    # Returns [quotient, remainder] and consumes both operands. Dividing by
+    # zero gives quotient 0 and the dividend as remainder. Ruby would raise.
+    def divmod(dividend, divisor)
+      quotient = alloc
+      remainder = alloc
+      countdown = alloc
+      copy(divisor, countdown)
+
+      while_nonzero(dividend) do
+        dec(dividend)
+        inc(remainder)
+        dec(countdown)
+
+        # Countdown hit zero: one more for the quotient, start over.
+        hit = alloc
+        inc(hit)
+        probe = alloc
+        copy(countdown, probe)
+        while_nonzero(probe) do
+          clear(probe)
+          dec(hit)
+        end
+        free(probe)
+        while_nonzero(hit) do
+          dec(hit)
+          inc(quotient)
+          clear(remainder)
+          copy(divisor, countdown)
+        end
+        free(hit)
+      end
+
+      free(countdown)
+      clear(divisor)
+      free(divisor)
+      free(dividend)
+      [quotient, remainder]
+    end
+
     def print_string(string)
       cell = alloc
       to(cell)
@@ -119,11 +158,25 @@ module Siso
       free(cell)
     end
 
-    # The raw byte, not a number. Consumes the cell.
-    def print_byte(cell)
-      to(cell)
-      emit(".")
-      discard(cell)
+    # No leading zeros. Consumes the cell.
+    def print_decimal(cell)
+      hundreds, rest = divmod(cell, constant(100))
+      tens, ones = divmod(rest, constant(10))
+
+      # Print the tens digit if it is nonzero or follows a hundreds digit.
+      show_tens = alloc
+      while_nonzero(hundreds) do
+        inc(show_tens)
+        print_digit(hundreds)
+      end
+      copy(tens, show_tens)
+      while_nonzero(show_tens) do
+        clear(show_tens)
+        print_digit(tens)
+      end
+      print_digit(ones)
+
+      [hundreds, tens, ones, show_tens].each { |digit| free(digit) }
     end
 
     private
@@ -136,6 +189,17 @@ module Siso
       distance = cell - @pointer
       emit(distance.positive? ? ">" * distance : "<" * -distance)
       @pointer = cell
+    end
+
+    def constant(value)
+      alloc.tap { |cell| inc(cell, value) }
+    end
+
+    # Expects 0..9. Zeroes the cell.
+    def print_digit(cell)
+      inc(cell, "0".ord)
+      emit(".")
+      clear(cell)
     end
   end
 end

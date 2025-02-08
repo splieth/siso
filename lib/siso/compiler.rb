@@ -7,7 +7,7 @@ module Siso
 
   # Walks the Prism tree and tells the assembler what to do.
   class Compiler
-    ARITHMETIC = { :+ => :add, :- => :sub, :* => :mul }.freeze
+    ARITHMETIC = { :+ => :add, :- => :sub, :* => :mul, :/ => :div, :% => :mod }.freeze
     OUTPUT_METHODS = %i[puts print].freeze
 
     def initialize(source)
@@ -69,8 +69,7 @@ module Siso
         text += "\n" if newline && !text.end_with?("\n")
         @asm.print_string(text)
       else
-        # Still the raw byte. 65 is "A". One day.
-        @asm.print_byte(compile_expression(argument))
+        @asm.print_decimal(compile_expression(argument))
         @asm.print_string("\n") if newline
       end
     end
@@ -103,7 +102,12 @@ module Siso
     def arithmetic(operator, left, right)
       raise CompileError, "operator #{operator} is not supported" unless ARITHMETIC.key?(operator)
 
-      @asm.public_send(ARITHMETIC[operator], left, right)
+      return @asm.public_send(ARITHMETIC[operator], left, right) unless %i[/ %].include?(operator)
+
+      quotient, remainder = @asm.divmod(left, right)
+      wanted, unwanted = operator == :/ ? [quotient, remainder] : [remainder, quotient]
+      @asm.discard(unwanted)
+      wanted
     end
   end
 
