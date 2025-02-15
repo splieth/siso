@@ -1,13 +1,30 @@
 # frozen_string_literal: true
 
 module Siso
+  # Strict Brainfuck interpreter: 8-bit wrapping cells, 30,000 cells to the
+  # right, EOF reads as 0. Raises on anything a correct program never does.
   class Interpreter
     TAPE_SIZE = 30_000
 
     class Error < StandardError; end
 
+    # `tape` ends at the rightmost cell the pointer visited.
+    Result = Data.define(:output, :tape, :pointer) do
+      def dump
+        Interpreter.dump(tape, pointer)
+      end
+    end
+
     def self.run(code, input: "")
-      new(code).run(input)
+      execute(code, input: input).output
+    end
+
+    def self.execute(code, input: "")
+      new(code).execute(input: input)
+    end
+
+    def self.dump(tape, pointer)
+      tape.each_with_index.map { |value, index| "#{">" if index == pointer}#{index}:#{value}" }.join(" ")
     end
 
     def initialize(code)
@@ -15,28 +32,38 @@ module Siso
       @jumps = match_brackets
     end
 
-    def run(input)
+    def execute(input: "")
       tape = Array.new(TAPE_SIZE, 0)
       pointer = 0
-      pc = 0
-      input = input.bytes
+      rightmost = 0
+      pending_input = input.bytes
       output = +"".b
+      pc = 0
+
+      fail_at = lambda do |problem|
+        raise Error, "#{problem} at offset #{pc}\n#{Interpreter.dump(tape[0..rightmost], pointer)}"
+      end
 
       while pc < @code.length
         case @code[pc]
         when "+" then tape[pointer] = (tape[pointer] + 1) & 255
         when "-" then tape[pointer] = (tape[pointer] - 1) & 255
-        when ">" then pointer += 1
-        when "<" then pointer -= 1
+        when ">"
+          fail_at.call("pointer moved past cell #{TAPE_SIZE - 1}") if pointer == TAPE_SIZE - 1
+          pointer += 1
+          rightmost = pointer if pointer > rightmost
+        when "<"
+          fail_at.call("pointer moved left of cell 0") if pointer.zero?
+          pointer -= 1
         when "." then output << tape[pointer]
-        when "," then tape[pointer] = input.shift || 0
+        when "," then tape[pointer] = pending_input.shift || 0
         when "[" then pc = @jumps[pc] if tape[pointer].zero?
         when "]" then pc = @jumps[pc] unless tape[pointer].zero?
         end
         pc += 1
       end
 
-      output
+      Result.new(output: output, tape: tape[0..rightmost], pointer: pointer)
     end
 
     private

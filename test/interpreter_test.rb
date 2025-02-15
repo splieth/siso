@@ -61,9 +61,30 @@ class InterpreterTest < Minitest::Test
     assert_equal "unmatched [ at offset 1", error.message
   end
 
+  def test_rejects_moving_left_of_the_first_cell
+    code = "><<"
+    error = assert_raises(Siso::Interpreter::Error) { Siso::Interpreter.run(code) }
+    assert_match(/\Apointer moved left of cell 0 at offset 2\n/, error.message)
+  end
+
+  def test_rejects_moving_past_the_last_cell
+    code = ">" * 30_000
+    error = assert_raises(Siso::Interpreter::Error) { Siso::Interpreter.run(code) }
+    assert_match(/\Apointer moved past cell 29999 at offset 29999\n/, error.message)
+  end
+
   def test_allows_reaching_the_last_cell
     code = ">" * 29_999 + "+."
     output = Siso::Interpreter.run(code)
     assert_equal "\x01".b, output
+  end
+
+  def test_execute_exposes_output_tape_and_pointer
+    code = "++>>+++.<"
+    result = Siso::Interpreter.execute(code)
+    assert_equal "\x03".b, result.output
+    assert_equal [2, 0, 3], result.tape
+    assert_equal 1, result.pointer
+    assert_equal "0:2 >1:0 2:3", result.dump
   end
 end
