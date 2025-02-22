@@ -1,0 +1,130 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+class AssemblerTest < Minitest::Test
+  BOUNDARY_VALUES = [0, 1, 2, 3, 9, 10, 11, 15, 99, 100, 101, 127, 128, 200, 254, 255].freeze
+
+  # Allocates one cell per value and sets it.
+  def cells(asm, *values)
+    values.map { |value| asm.alloc.tap { |cell| asm.set(cell, value) } }
+  end
+
+  def run_program(asm)
+    Siso::Interpreter.execute(asm.code)
+  end
+
+  # The tape is cut off after the last visited cell, hence the default.
+  def value(result, cell)
+    result.tape.fetch(cell, 0)
+  end
+
+  def assert_clean_tape(result, except: [], message: nil)
+    leftovers = result.tape.each_with_index.reject { |value, cell| value.zero? || except.include?(cell) }
+    assert_empty leftovers, "#{message} expected a clean tape, got #{result.dump}"
+  end
+
+  # Runs a binary operation on two cells and returns [result, result cell].
+  def binary(operation, left, right)
+    asm = Siso::Assembler.new
+    a, b = cells(asm, left, right)
+    result_cell = asm.public_send(operation, a, b)
+    [run_program(asm), result_cell]
+  end
+
+  def assert_binary_operation(operation, pairs)
+    outcomes = pairs.map { |left, right| binary(operation, left, right) }
+
+    pairs.zip(outcomes).each do |(left, right), (result, cell)|
+      label = "#{operation}(#{left}, #{right})"
+      assert_equal yield(left, right), value(result, cell), label
+      assert_clean_tape result, except: [cell], message: label
+    end
+  end
+
+  def test_set_overwrites_a_cell
+    asm = Siso::Assembler.new
+    cell, = cells(asm, 7)
+    asm.set(cell, 200)
+    result = run_program(asm)
+    assert_equal 200, value(result, cell)
+  end
+
+  def test_move_adds_the_source_to_every_target_and_zeroes_it
+    asm = Siso::Assembler.new
+    a, b = cells(asm, 5, 3)
+    c = asm.alloc
+    asm.move(a, b, c)
+    result = run_program(asm)
+    assert_equal [0, 8, 5], [a, b, c].map { |cell| value(result, cell) }
+  end
+
+  def test_copy_keeps_the_source
+    asm = Siso::Assembler.new
+    a, = cells(asm, 42)
+    b = asm.alloc
+    asm.copy(a, b)
+    result = run_program(asm)
+    assert_equal [42, 42], [a, b].map { |cell| value(result, cell) }
+    assert_clean_tape result, except: [a, b]
+  end
+
+  def test_while_nonzero_repeats_until_the_cell_is_zero
+    asm = Siso::Assembler.new
+    counter, = cells(asm, 3)
+    asm.while_nonzero(counter) do
+      asm.print_string("x")
+      asm.dec(counter)
+    end
+    result = run_program(asm)
+    assert_equal "xxx", result.output
+  end
+
+  def test_add_wraps_like_a_byte
+    pairs = BOUNDARY_VALUES.product(BOUNDARY_VALUES)
+    assert_binary_operation(:add, pairs) { |a, b| (a + b) % 256 }
+  end
+
+  def test_sub_wraps_like_a_byte
+    pairs = BOUNDARY_VALUES.product(BOUNDARY_VALUES)
+    assert_binary_operation(:sub, pairs) { |a, b| (a - b) % 256 }
+  end
+
+  def test_mul_wraps_like_a_byte
+    values = [0, 1, 2, 3, 10, 15, 16, 17, 100, 255]
+    pairs = values.product(values)
+    assert_binary_operation(:mul, pairs) { |a, b| (a * b) % 256 }
+  end
+
+  def test_print_string_writes_the_bytes_and_leaves_the_tape_clean
+    asm = Siso::Assembler.new
+    asm.print_string("Hello, World!\n")
+    result = run_program(asm)
+    assert_equal "Hello, World!\n", result.output
+    assert_clean_tape result
+  end
+
+  def test_print_string_handles_non_ascii_bytes
+    asm = Siso::Assembler.new
+    asm.print_string("Grüße")
+    result = run_program(asm)
+    assert_equal "Grüße".b, result.output
+  end
+
+  def test_freed_cells_are_handed_out_again
+    asm = Siso::Assembler.new
+    first = asm.alloc
+    asm.alloc
+    asm.free(first)
+    reused = asm.alloc
+    assert_equal first, reused
+  end
+
+  def test_code_contains_no_instruction_pairs_that_cancel_out
+    asm = Siso::Assembler.new
+    cell, = cells(asm, 123)
+    asm.print_decimal(cell)
+    code = asm.code
+    refute_match(/<>|><|\+-|-\+/, code)
+  end
+end
