@@ -137,6 +137,7 @@ module Siso
         free(hit)
       end
 
+      clear(countdown)
       free(countdown)
       clear(divisor)
       free(divisor)

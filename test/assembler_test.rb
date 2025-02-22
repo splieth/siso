@@ -96,6 +96,33 @@ class AssemblerTest < Minitest::Test
     assert_binary_operation(:mul, pairs) { |a, b| (a * b) % 256 }
   end
 
+  def test_divmod_matches_ruby_and_consumes_its_operands
+    pairs = BOUNDARY_VALUES.product(BOUNDARY_VALUES - [0])
+    outcomes = pairs.map do |dividend, divisor|
+      asm = Siso::Assembler.new
+      a, b = cells(asm, dividend, divisor)
+      quotient, remainder = asm.divmod(a, b)
+      [run_program(asm), quotient, remainder]
+    end
+    pairs.zip(outcomes).each do |(dividend, divisor), (result, quotient, remainder)|
+      label = "#{dividend}.divmod(#{divisor})"
+      assert_equal dividend.divmod(divisor), [value(result, quotient), value(result, remainder)], label
+      assert_clean_tape result, except: [quotient, remainder], message: label
+    end
+  end
+
+  def test_print_decimal_prints_every_byte_value_like_ruby
+    numbers = (0..255).to_a
+    results = numbers.map do |number|
+      asm = Siso::Assembler.new
+      cell, = cells(asm, number)
+      asm.print_decimal(cell)
+      run_program(asm)
+    end
+    assert_equal numbers.map(&:to_s), results.map(&:output)
+    results.each { |result| assert_clean_tape result }
+  end
+
   def test_print_string_writes_the_bytes_and_leaves_the_tape_clean
     asm = Siso::Assembler.new
     asm.print_string("Hello, World!\n")
