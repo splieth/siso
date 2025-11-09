@@ -6,7 +6,8 @@ module Siso
   # Brainfuck with names. Hands out cells and remembers where the pointer is.
   #
   # Every unallocated cell holds zero. Binary operations consume the right
-  # operand and return the left cell with the result.
+  # operand and return the left cell with the result. Comparisons leave 1 or
+  # 0, arithmetic wraps at 256.
   class Assembler
     attr_reader :code
 
@@ -71,6 +72,74 @@ module Siso
       move(source, target, scratch)
       move(scratch, source)
       free(scratch)
+    end
+
+    # Consumes the condition. Assembles `nonzero` before `zero`.
+    def if_else(condition, nonzero:, zero:)
+      otherwise = alloc
+      inc(otherwise)
+      while_nonzero(condition) do
+        clear(condition)
+        dec(otherwise)
+        nonzero.call
+      end
+      free(condition)
+      while_nonzero(otherwise) do
+        dec(otherwise)
+        zero.call
+      end
+      free(otherwise)
+    end
+
+    # Zero becomes 1, everything else 0.
+    def logical_not(cell)
+      result = alloc
+      inc(result)
+      while_nonzero(cell) do
+        clear(cell)
+        dec(result)
+      end
+      move(result, cell)
+      free(result)
+      cell
+    end
+
+    def equal(left, right)
+      logical_not(sub(left, right))
+    end
+
+    def not_equal(left, right)
+      logical_not(equal(left, right))
+    end
+
+    def less_than(left, right)
+      # Count both down together. If the right runs out first, the left was
+      # not smaller.
+      while_nonzero(left) do
+        dec(left)
+        probe = alloc
+        copy(right, probe)
+        if_else(probe, nonzero: -> { dec(right) }, zero: -> { clear(left) })
+      end
+      while_nonzero(right) do
+        clear(right)
+        inc(left)
+      end
+
+      free(right)
+      left
+    end
+
+    def greater_than(left, right)
+      less_than(right, left)
+    end
+
+    def less_or_equal(left, right)
+      logical_not(greater_than(left, right))
+    end
+
+    def greater_or_equal(left, right)
+      logical_not(less_than(left, right))
     end
 
     def add(target, operand)

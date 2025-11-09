@@ -80,6 +80,40 @@ class AssemblerTest < Minitest::Test
     assert_equal "xxx", result.output
   end
 
+  def test_if_else_picks_a_side_and_consumes_the_condition
+    expected = { 0 => "Z", 1 => "N", 200 => "N" }
+    results = expected.keys.map do |input|
+      asm = Siso::Assembler.new
+      condition, = cells(asm, input)
+      asm.if_else(condition, nonzero: -> { asm.print_string("N") }, zero: -> { asm.print_string("Z") })
+      run_program(asm)
+    end
+    assert_equal expected.values, results.map(&:output)
+    results.each { |result| assert_clean_tape result }
+  end
+
+  def test_logical_not_turns_zero_into_one_and_everything_else_into_zero
+    expected = { 0 => 1, 1 => 0, 7 => 0, 255 => 0 }
+    outcomes = expected.keys.map do |input|
+      asm = Siso::Assembler.new
+      cell, = cells(asm, input)
+      asm.logical_not(cell)
+      [run_program(asm), cell]
+    end
+    assert_equal expected.values, outcomes.map { |result, cell| value(result, cell) }
+    outcomes.each { |result, cell| assert_clean_tape result, except: [cell] }
+  end
+
+  {
+    equal: :==, not_equal: :!=, less_than: :<, greater_than: :>,
+    less_or_equal: :<=, greater_or_equal: :>=
+  }.each do |operation, ruby_operator|
+    define_method("test_#{operation}_matches_ruby") do
+      pairs = BOUNDARY_VALUES.product(BOUNDARY_VALUES)
+      assert_binary_operation(operation, pairs) { |a, b| a.public_send(ruby_operator, b) ? 1 : 0 }
+    end
+  end
+
   def test_add_wraps_like_a_byte
     pairs = BOUNDARY_VALUES.product(BOUNDARY_VALUES)
     assert_binary_operation(:add, pairs) { |a, b| (a + b) % 256 }

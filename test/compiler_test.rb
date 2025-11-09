@@ -163,6 +163,115 @@ class CompilerTest < Minitest::Test
     assert_equal "8\n7\n14\n4\n1\n", output
   end
 
+  def test_if_else_picks_the_matching_branch
+    source = <<~RUBY
+      if true
+        puts "yes"
+      else
+        puts "no"
+      end
+      if false
+        puts "yes"
+      else
+        puts "no"
+      end
+    RUBY
+    output = run_siso(source)
+    assert_equal "yes\nno\n", output
+  end
+
+  def test_if_without_else_can_be_skipped
+    source = %(if false\n  puts "inside"\nend\nputs "after")
+    output = run_siso(source)
+    assert_equal "after\n", output
+  end
+
+  def test_elsif_chains
+    source = <<~RUBY
+      x = %d
+      if x == 1
+        puts "one"
+      elsif x == 2
+        puts "two"
+      elsif x == 3
+        puts "three"
+      else
+        puts "many"
+      end
+    RUBY
+    outputs = [1, 2, 3, 4].map { |x| run_siso(format(source, x)) }
+    assert_equal ["one\n", "two\n", "three\n", "many\n"], outputs
+  end
+
+  def test_nested_ifs
+    source = <<~RUBY
+      x = 5
+      if x > 1
+        if x > 10
+          puts "big"
+        else
+          puts "inner"
+        end
+      end
+    RUBY
+    output = run_siso(source)
+    assert_equal "inner\n", output
+  end
+
+  def test_ternary_as_a_statement
+    source = '1 == 2 ? puts("a") : puts("b")'
+    output = run_siso(source)
+    assert_equal "b\n", output
+  end
+
+  def test_comparison_operators_match_ruby
+    pairs = [[1, 2], [2, 2], [3, 2], [0, 255], [255, 0], [0, 0]]
+    operators = %i[== != < > <= >=]
+    sources = operators.map do |operator|
+      pairs.map { |a, b| %(if #{a} #{operator} #{b} then print "T" else print "F" end\n) }.join
+    end
+    outputs = sources.map { |source| run_siso(source) }
+    expected = operators.map do |operator|
+      pairs.map { |a, b| a.public_send(operator, b) ? "T" : "F" }.join
+    end
+    assert_equal operators.zip(expected), operators.zip(outputs)
+  end
+
+  def test_boolean_variables_and_equality
+    source = <<~RUBY
+      done = false
+      done = true
+      puts "done" if done
+      puts "same" if done == true
+      puts "different" if done != true
+    RUBY
+    output = run_siso(source)
+    assert_equal "done\nsame\n", output
+  end
+
+  def test_negation
+    source = <<~RUBY
+      puts "a" if !(1 == 2)
+      puts "b" if not false
+      puts "c" if !true
+    RUBY
+    output = run_siso(source)
+    assert_equal "a\nb\n", output
+  end
+
+  def test_a_variable_assigned_in_both_branches_is_usable_afterwards
+    source = <<~RUBY
+      if 1 > 2
+        x = 1
+      else
+        x = 2
+      end
+      puts x
+    RUBY
+    output = run_siso(source)
+    assert_equal "2\n", output
+  end
+
   def test_an_empty_program_prints_nothing
     source = "# nothing to see here\n"
     output = run_siso(source)
