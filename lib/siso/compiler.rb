@@ -45,6 +45,14 @@ module Siso
         @asm.if_else(compile_expression(node.predicate),
                      nonzero: -> { compile_statements(node.statements) },
                      zero: -> { compile_else(node.subsequent) })
+      when Prism::UnlessNode
+        @asm.if_else(compile_expression(node.predicate),
+                     nonzero: -> { compile_else(node.else_clause) },
+                     zero: -> { compile_statements(node.statements) })
+      when Prism::WhileNode
+        compile_loop(node, negate: false)
+      when Prism::UntilNode
+        compile_loop(node, negate: true)
       when Prism::CallNode
         output_call?(node) ? compile_output(node) : @asm.discard(compile_expression(node))
       else
@@ -66,6 +74,23 @@ module Siso
       when Prism::ElseNode then compile_statements(node.statements)
       else compile_statement(node)
       end
+    end
+
+    def compile_loop(node, negate:)
+      condition = compile_loop_condition(node.predicate, negate)
+      @asm.while_nonzero(condition) do
+        @asm.clear(condition)
+        compile_statements(node.statements)
+        again = compile_loop_condition(node.predicate, negate)
+        @asm.move(again, condition)
+        @asm.free(again)
+      end
+      @asm.free(condition)
+    end
+
+    def compile_loop_condition(predicate, negate)
+      condition = compile_expression(predicate)
+      negate ? @asm.logical_not(condition) : condition
     end
 
     def output_call?(node)

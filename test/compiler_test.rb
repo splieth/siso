@@ -218,6 +218,33 @@ class CompilerTest < Minitest::Test
     assert_equal "inner\n", output
   end
 
+  def test_unless_with_and_without_else
+    source = <<~RUBY
+      unless false
+        puts "a"
+      end
+      unless true
+        puts "b"
+      else
+        puts "c"
+      end
+    RUBY
+    output = run_siso(source)
+    assert_equal "a\nc\n", output
+  end
+
+  def test_modifier_if_and_unless
+    source = <<~RUBY
+      x = 1
+      puts "a" if x == 1
+      puts "b" if x == 2
+      puts "c" unless x == 1
+      puts "d" unless x == 2
+    RUBY
+    output = run_siso(source)
+    assert_equal "a\nd\n", output
+  end
+
   def test_ternary_as_a_statement
     source = '1 == 2 ? puts("a") : puts("b")'
     output = run_siso(source)
@@ -270,6 +297,95 @@ class CompilerTest < Minitest::Test
     RUBY
     output = run_siso(source)
     assert_equal "2\n", output
+  end
+
+  def test_while_counts
+    source = <<~RUBY
+      i = 1
+      while i <= 5
+        puts i
+        i += 1
+      end
+    RUBY
+    output = run_siso(source)
+    assert_equal "1\n2\n3\n4\n5\n", output
+  end
+
+  def test_while_with_a_false_condition_never_runs
+    source = %(while false\n  puts "never"\nend\nputs "end")
+    output = run_siso(source)
+    assert_equal "end\n", output
+  end
+
+  def test_until_counts_down
+    source = <<~RUBY
+      i = 3
+      until i == 0
+        puts i
+        i -= 1
+      end
+    RUBY
+    output = run_siso(source)
+    assert_equal "3\n2\n1\n", output
+  end
+
+  def test_modifier_while_and_until
+    source = <<~RUBY
+      i = 0
+      i += 1 while i < 5
+      puts i
+      i -= 1 until i == 0
+      puts i
+    RUBY
+    output = run_siso(source)
+    assert_equal "5\n0\n", output
+  end
+
+  def test_nested_loops
+    source = <<~RUBY
+      row = 1
+      while row <= 3
+        column = 1
+        while column <= 3
+          print row * column
+          print " "
+          column += 1
+        end
+        puts
+        row += 1
+      end
+    RUBY
+    output = run_siso(source)
+    assert_equal "1 2 3 \n2 4 6 \n3 6 9 \n", output
+  end
+
+  def test_a_variable_first_assigned_inside_a_loop_keeps_working_across_iterations
+    source = <<~RUBY
+      i = 0
+      while i < 3
+        double = i * 2
+        puts double
+        i += 1
+      end
+    RUBY
+    output = run_siso(source)
+    assert_equal "0\n2\n4\n", output
+  end
+
+  def test_loops_and_branches_combine
+    source = <<~RUBY
+      i = 1
+      while i <= 4
+        if i % 2 == 0
+          puts "even"
+        else
+          puts i
+        end
+        i += 1
+      end
+    RUBY
+    output = run_siso(source)
+    assert_equal "1\neven\n3\neven\n", output
   end
 
   def test_an_empty_program_prints_nothing
