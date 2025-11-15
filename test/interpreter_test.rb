@@ -79,6 +79,18 @@ class InterpreterTest < Minitest::Test
     assert_equal "\x01".b, output
   end
 
+  def test_rejects_programs_that_exceed_the_step_limit
+    code = "+[]"
+    error = assert_raises(Siso::Interpreter::Error) { Siso::Interpreter.run(code, max_steps: 1_000) }
+    assert_match(/\Astep limit of 1000 exceeded at offset 2\n/, error.message)
+  end
+
+  def test_runtime_errors_show_the_tape_with_the_pointer_marked
+    code = "++>>+++<+"
+    error = assert_raises(Siso::Interpreter::Error) { Siso::Interpreter.run(code, max_steps: 8) }
+    assert_equal "0:2 >1:0 2:3", error.message.lines.last
+  end
+
   def test_execute_exposes_output_tape_and_pointer
     code = "++>>+++.<"
     result = Siso::Interpreter.execute(code)

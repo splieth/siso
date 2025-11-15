@@ -4,7 +4,7 @@ require "test_helper"
 
 class CompilerTest < Minitest::Test
   def run_siso(source)
-    Siso::Interpreter.run(Siso.compile(source))
+    Siso::Interpreter.run(Siso.compile(source), max_steps: 5_000_000)
   end
 
   def test_puts_prints_a_string_literal_with_a_newline

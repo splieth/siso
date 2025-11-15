@@ -11,7 +11,7 @@ class AssemblerTest < Minitest::Test
   end
 
   def run_program(asm)
-    Siso::Interpreter.execute(asm.code)
+    Siso::Interpreter.execute(asm.code, max_steps: 5_000_000)
   end
 
   # The tape is cut off after the last visited cell, hence the default.

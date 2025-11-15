@@ -9,18 +9,18 @@ module Siso
     class Error < StandardError; end
 
     # `tape` ends at the rightmost cell the pointer visited.
-    Result = Data.define(:output, :tape, :pointer) do
+    Result = Data.define(:output, :tape, :pointer, :steps) do
       def dump
         Interpreter.dump(tape, pointer)
       end
     end
 
-    def self.run(code, input: "")
-      execute(code, input: input).output
+    def self.run(code, input: "", max_steps: nil)
+      execute(code, input: input, max_steps: max_steps).output
     end
 
-    def self.execute(code, input: "")
-      new(code).execute(input: input)
+    def self.execute(code, input: "", max_steps: nil)
+      new(code).execute(input: input, max_steps: max_steps)
     end
 
     def self.dump(tape, pointer)
@@ -32,12 +32,13 @@ module Siso
       @jumps = match_brackets
     end
 
-    def execute(input: "")
+    def execute(input: "", max_steps: nil)
       tape = Array.new(TAPE_SIZE, 0)
       pointer = 0
       rightmost = 0
       pending_input = input.bytes
       output = +"".b
+      steps = 0
       pc = 0
 
       fail_at = lambda do |problem|
@@ -45,7 +46,16 @@ module Siso
       end
 
       while pc < @code.length
-        case @code[pc]
+        command = @code[pc]
+        unless "+-><.,[]".include?(command)
+          pc += 1
+          next
+        end
+
+        fail_at.call("step limit of #{max_steps} exceeded") if steps == max_steps
+        steps += 1
+
+        case command
         when "+" then tape[pointer] = (tape[pointer] + 1) & 255
         when "-" then tape[pointer] = (tape[pointer] - 1) & 255
         when ">"
@@ -60,10 +70,11 @@ module Siso
         when "[" then pc = @jumps[pc] if tape[pointer].zero?
         when "]" then pc = @jumps[pc] unless tape[pointer].zero?
         end
+
         pc += 1
       end
 
-      Result.new(output: output, tape: tape[0..rightmost], pointer: pointer)
+      Result.new(output: output, tape: tape[0..rightmost], pointer: pointer, steps: steps)
     end
 
     private
