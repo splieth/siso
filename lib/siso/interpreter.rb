@@ -40,14 +40,15 @@ module Siso
       output = +"".b
       steps = 0
       pc = 0
+      length = @code.bytesize
 
       fail_at = lambda do |problem|
         raise Error, "#{problem} at offset #{pc}\n#{Interpreter.dump(tape[0..rightmost], pointer)}"
       end
 
-      while pc < @code.length
-        command = @code[pc]
-        unless "+-><.,[]".include?(command)
+      while pc < length
+        command = @code.getbyte(pc)
+        unless COMMANDS.include?(command)
           pc += 1
           next
         end
@@ -56,19 +57,19 @@ module Siso
         steps += 1
 
         case command
-        when "+" then tape[pointer] = (tape[pointer] + 1) & 255
-        when "-" then tape[pointer] = (tape[pointer] - 1) & 255
-        when ">"
+        when PLUS then tape[pointer] = (tape[pointer] + 1) & 255
+        when MINUS then tape[pointer] = (tape[pointer] - 1) & 255
+        when RIGHT
           fail_at.call("pointer moved past cell #{TAPE_SIZE - 1}") if pointer == TAPE_SIZE - 1
           pointer += 1
           rightmost = pointer if pointer > rightmost
-        when "<"
+        when LEFT
           fail_at.call("pointer moved left of cell 0") if pointer.zero?
           pointer -= 1
-        when "." then output << tape[pointer]
-        when "," then tape[pointer] = pending_input.shift || 0
-        when "[" then pc = @jumps[pc] if tape[pointer].zero?
-        when "]" then pc = @jumps[pc] unless tape[pointer].zero?
+        when DOT then output << tape[pointer]
+        when COMMA then tape[pointer] = pending_input.shift || 0
+        when OPEN then pc = @jumps[pc] if tape[pointer].zero?
+        when CLOSE then pc = @jumps[pc] unless tape[pointer].zero?
         end
 
         pc += 1
@@ -77,15 +78,18 @@ module Siso
       Result.new(output: output, tape: tape[0..rightmost], pointer: pointer, steps: steps)
     end
 
+    COMMANDS = "+-><.,[]".bytes.freeze
+    PLUS, MINUS, RIGHT, LEFT, DOT, COMMA, OPEN, CLOSE = COMMANDS
+
     private
 
     def match_brackets
       jumps = {}
       open = []
-      @code.each_char.with_index do |command, offset|
+      @code.each_byte.with_index do |command, offset|
         case command
-        when "[" then open.push(offset)
-        when "]"
+        when OPEN then open.push(offset)
+        when CLOSE
           start = open.pop or raise Error, "unmatched ] at offset #{offset}"
           jumps[start] = offset
           jumps[offset] = start
