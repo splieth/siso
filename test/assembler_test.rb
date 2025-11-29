@@ -80,6 +80,28 @@ class AssemblerTest < Minitest::Test
     assert_equal "xxx", result.output
   end
 
+  def test_branch_runs_the_nonzero_side_without_changing_the_cell
+    asm = Siso::Assembler.new
+    cell = asm.alloc_branch_cell
+    asm.set(cell, 3)
+    asm.branch(cell, nonzero: -> { asm.print_string("N") }, zero: -> { asm.print_string("Z") })
+    asm.print_string("!")
+    result = run_program(asm)
+    assert_equal "N!", result.output
+    assert_equal 3, value(result, cell)
+    assert_clean_tape result, except: [cell]
+  end
+
+  def test_branch_runs_the_zero_side_for_a_zero_cell
+    asm = Siso::Assembler.new
+    cell = asm.alloc_branch_cell
+    asm.branch(cell, nonzero: -> { asm.print_string("N") }, zero: -> { asm.print_string("Z") })
+    asm.print_string("!")
+    result = run_program(asm)
+    assert_equal "Z!", result.output
+    assert_clean_tape result
+  end
+
   def test_if_else_picks_a_side_and_consumes_the_condition
     expected = { 0 => "Z", 1 => "N", 200 => "N" }
     results = expected.keys.map do |input|

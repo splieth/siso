@@ -3,31 +3,37 @@
 require "set"
 
 module Siso
-  # Brainfuck with names. Hands out cells and remembers where the pointer is.
+  # Brainfuck macro assembler: hands out tape cells and tracks the pointer.
   #
-  # Every unallocated cell holds zero. Binary operations consume the right
-  # operand and return the left cell with the result. Comparisons leave 1 or
-  # 0, arithmetic wraps at 256.
+  # Every unallocated cell holds zero. "Consuming" a cell zeroes and frees it.
+  # Binary operations consume one operand and return the cell with the result.
+  # Comparisons leave 1 or 0, arithmetic wraps at 256.
   class Assembler
-    attr_reader :code
-
     def initialize
       @code = +""
       @pointer = 0
       @allocated = Set.new
     end
 
+    attr_reader :code
+
     # Lowest free cell.
     def alloc
-      cell = 0
-      cell += 1 while @allocated.include?(cell)
-      @allocated << cell
-      cell
+      alloc_block(1)
     end
 
     # The cell must already be zero.
     def free(cell)
       @allocated.delete?(cell) or raise ArgumentError, "cell #{cell} is not allocated"
+    end
+
+    # A cell `branch` can test. Its two right neighbours are reserved as scratch.
+    def alloc_branch_cell
+      alloc_block(3)
+    end
+
+    def free_branch_cell(cell)
+      3.times { |offset| free(cell + offset) }
     end
 
     def clear(cell)
@@ -74,21 +80,34 @@ module Siso
       free(scratch)
     end
 
+    # Constant-time test that keeps the cell, which must come from
+    # `alloc_branch_cell`. Between the bracket pairs the pointer position
+    # depends on the data: first scratch cell if `nonzero` ran, tested cell if
+    # not. Both paths meet on the second scratch cell.
+    def branch(cell, nonzero:, zero:)
+      flag = cell + 1
+      inc(flag)
+      to(cell)
+      emit("[")
+      nonzero.call
+      to(flag)
+      emit("-]>[")
+      to(cell)
+      zero.call
+      to(flag)
+      emit("-")
+      to(flag + 1)
+      emit("]")
+    end
+
     # Consumes the condition. Assembles `nonzero` before `zero`.
     def if_else(condition, nonzero:, zero:)
-      otherwise = alloc
-      inc(otherwise)
-      while_nonzero(condition) do
-        clear(condition)
-        dec(otherwise)
-        nonzero.call
-      end
+      tested = alloc_branch_cell
+      move(condition, tested)
       free(condition)
-      while_nonzero(otherwise) do
-        dec(otherwise)
-        zero.call
-      end
-      free(otherwise)
+      branch(tested, nonzero: nonzero, zero: zero)
+      clear(tested)
+      free_branch_cell(tested)
     end
 
     # Zero becomes 1, everything else 0.
@@ -113,20 +132,22 @@ module Siso
     end
 
     def less_than(left, right)
+      remaining = alloc_branch_cell
+      move(right, remaining)
+      free(right)
+
       # Count both down together. If the right runs out first, the left was
       # not smaller.
       while_nonzero(left) do
         dec(left)
-        probe = alloc
-        copy(right, probe)
-        if_else(probe, nonzero: -> { dec(right) }, zero: -> { clear(left) })
+        branch(remaining, nonzero: -> { dec(remaining) }, zero: -> { clear(left) })
       end
-      while_nonzero(right) do
-        clear(right)
+      while_nonzero(remaining) do
+        clear(remaining)
         inc(left)
       end
 
-      free(right)
+      free_branch_cell(remaining)
       left
     end
 
@@ -179,35 +200,22 @@ module Siso
     def divmod(dividend, divisor)
       quotient = alloc
       remainder = alloc
-      countdown = alloc
+      countdown = alloc_branch_cell
       copy(divisor, countdown)
 
       while_nonzero(dividend) do
         dec(dividend)
         inc(remainder)
         dec(countdown)
-
-        # Countdown hit zero: one more for the quotient, start over.
-        hit = alloc
-        inc(hit)
-        probe = alloc
-        copy(countdown, probe)
-        while_nonzero(probe) do
-          clear(probe)
-          dec(hit)
-        end
-        free(probe)
-        while_nonzero(hit) do
-          dec(hit)
+        branch(countdown, nonzero: -> {}, zero: lambda {
           inc(quotient)
           clear(remainder)
           copy(divisor, countdown)
-        end
-        free(hit)
+        })
       end
 
       clear(countdown)
-      free(countdown)
+      free_branch_cell(countdown)
       clear(divisor)
       free(divisor)
       free(dividend)
@@ -259,6 +267,13 @@ module Siso
       distance = cell - @pointer
       emit(distance.positive? ? ">" * distance : "<" * -distance)
       @pointer = cell
+    end
+
+    def alloc_block(size)
+      start = 0
+      start += 1 while (start...start + size).any? { |cell| @allocated.include?(cell) }
+      @allocated.merge(start...start + size)
+      start
     end
 
     def constant(value)
