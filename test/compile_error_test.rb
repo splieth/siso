@@ -89,6 +89,12 @@ class CompileErrorTest < Minitest::Test
     assert_equal "t.rb:1:6: error: undefined local variable or method 'y'", message
   end
 
+  def test_compound_assignment_needs_an_assigned_variable
+    source = "x += 1"
+    message = compile_error(source)
+    assert_equal "t.rb:1:1: error: variable 'x' might not have been assigned here (siso has no nil)", message
+  end
+
   def test_assignment_inside_an_expression_is_rejected
     cases = {
       "puts(x = 1)" => "t.rb:1:6: error: assignment is only supported as a statement",
@@ -151,6 +157,27 @@ class CompileErrorTest < Minitest::Test
       "if true != 1\nend" => "t.rb:1:9: error: cannot compare Boolean with Integer"
     }
     assert_compile_errors(cases)
+  end
+
+  def test_a_variable_assigned_in_only_one_branch_cannot_be_read_afterwards
+    unassigned = "variable 'x' might not have been assigned here (siso has no nil)"
+    cases = {
+      "if 1 == 1\n  x = 1\nend\nputs x" => "t.rb:4:6: error: #{unassigned}",
+      "if 1 == 1\n  x = 1\nelse\n  y = 2\nend\nputs x" => "t.rb:6:6: error: #{unassigned}"
+    }
+    assert_compile_errors(cases)
+  end
+
+  def test_a_variable_assigned_only_inside_a_loop_cannot_be_read_afterwards
+    source = "while 1 == 2\n  x = 1\nend\nputs x"
+    message = compile_error(source)
+    assert_equal "t.rb:4:6: error: variable 'x' might not have been assigned here (siso has no nil)", message
+  end
+
+  def test_a_variable_assigned_in_one_branch_cannot_be_read_in_the_other
+    source = "if 1 == 1\n  x = 1\nelse\n  puts x\nend"
+    message = compile_error(source)
+    assert_equal "t.rb:4:8: error: variable 'x' might not have been assigned here (siso has no nil)", message
   end
 
   def test_if_as_a_value_is_rejected

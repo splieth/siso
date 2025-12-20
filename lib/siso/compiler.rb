@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "prism"
+require "set"
 
 module Siso
   # Message format: "path:line:column: error: description".
@@ -34,6 +35,7 @@ module Siso
       @path = path
       @asm = Assembler.new
       @variables = {} # name => Variable
+      @assigned = Set.new # names assigned on every path to this point
     end
 
     def compile
@@ -85,6 +87,7 @@ module Siso
       @asm.clear(variable.cell)
       @asm.move(value.cell, variable.cell)
       @asm.free(value.cell)
+      @assigned << name
     end
 
     def compile_operator_assignment(node)
@@ -98,8 +101,21 @@ module Siso
       assign(node.name, arithmetic(operator, current, node.value), node.location)
     end
 
+    # A variable counts as assigned afterwards only if both sides assign it.
     def compile_branches(predicate, if_true, if_false)
-      @asm.if_else(compile_condition(predicate), nonzero: if_true, zero: if_false)
+      condition = compile_condition(predicate)
+      before = @assigned
+      outcomes = []
+      side = lambda do |body|
+        lambda do
+          @assigned = before.dup
+          body.call
+          outcomes << @assigned
+        end
+      end
+
+      @asm.if_else(condition, nonzero: side.call(if_true), zero: side.call(if_false))
+      @assigned = outcomes.reduce(:&)
     end
 
     # nil, an ElseNode, or an IfNode for elsif.
@@ -111,9 +127,11 @@ module Siso
       end
     end
 
+    # The body may never run, so its assignments do not count afterwards.
     def compile_loop(node, negate:)
       fail_at(node.location, "begin/end loops are not supported") if node.begin_modifier?
 
+      before = @assigned.dup
       condition = compile_loop_condition(node.predicate, negate)
       @asm.while_nonzero(condition) do
         @asm.clear(condition)
@@ -123,6 +141,7 @@ module Siso
         @asm.free(again)
       end
       @asm.free(condition)
+      @assigned = before
     end
 
     def compile_loop_condition(predicate, negate)
@@ -193,7 +212,11 @@ module Siso
     end
 
     def read_variable(name, location)
-      variable = @variables.fetch(name) { fail_at(location, "undefined local variable '#{name}'") }
+      unless @assigned.include?(name)
+        fail_at(location, "variable '#{name}' might not have been assigned here (siso has no nil)")
+      end
+
+      variable = @variables.fetch(name)
       Value.new(cell: @asm.alloc.tap { |cell| @asm.copy(variable.cell, cell) }, type: variable.type)
     end
 
