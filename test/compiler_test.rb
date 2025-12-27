@@ -286,6 +286,35 @@ class CompilerTest < Minitest::Test
     assert_equal "a\nb\n", output
   end
 
+  def test_and_or_truth_tables
+    values = [true, false]
+    source = values.product(values).map do |a, b|
+      %(print "A" if #{a} && #{b}\nprint "a" unless #{a} && #{b}\n) +
+        %(print "O" if #{a} || #{b}\nprint "o" unless #{a} || #{b}\n)
+    end.join
+    output = run_siso(source)
+    assert_equal "AOaOaOao", output
+  end
+
+  def test_and_or_keywords
+    source = %(puts "a" if (true and true)\nputs "b" if (false or true))
+    output = run_siso(source)
+    assert_equal "a\nb\n", output
+  end
+
+  def test_a_division_guarded_by_and_is_safe
+    source = <<~RUBY
+      x = 0
+      if x != 0 && 10 / x > 1
+        puts "big"
+      else
+        puts "safe"
+      end
+    RUBY
+    output = run_siso(source)
+    assert_equal "safe\n", output
+  end
+
   def test_a_variable_assigned_in_both_branches_is_usable_afterwards
     source = <<~RUBY
       if 1 > 2

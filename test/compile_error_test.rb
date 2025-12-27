@@ -159,6 +159,15 @@ class CompileErrorTest < Minitest::Test
     assert_compile_errors(cases)
   end
 
+  def test_logical_operators_require_booleans
+    cases = {
+      "if 1 && true\nend" => "t.rb:1:4: error: operator '&&' requires Boolean operands, got Integer",
+      "if true || 2\nend" => "t.rb:1:12: error: operator '||' requires Boolean operands, got Integer",
+      "if !5\nend" => "t.rb:1:5: error: operator '!' requires a Boolean operand, got Integer"
+    }
+    assert_compile_errors(cases)
+  end
+
   def test_a_variable_assigned_in_only_one_branch_cannot_be_read_afterwards
     unassigned = "variable 'x' might not have been assigned here (siso has no nil)"
     cases = {

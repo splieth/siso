@@ -191,6 +191,7 @@ module Siso
       when Prism::LocalVariableReadNode then read_variable(node.name, node.location)
       when Prism::ParenthesesNode then compile_parentheses(node)
       when Prism::CallNode then compile_call(node)
+      when Prism::AndNode, Prism::OrNode then compile_logical(node)
       when Prism::LocalVariableWriteNode, Prism::LocalVariableOperatorWriteNode
         fail_at(node.location, "assignment is only supported as a statement")
       when Prism::IfNode
@@ -274,6 +275,25 @@ module Siso
       Value.new(cell: @asm.public_send(EQUALITY[node.name], left.cell, right.cell), type: BOOLEAN)
     end
 
+    # The right side only runs when it decides the result.
+    def compile_logical(node)
+      operator = node.is_a?(Prism::AndNode) ? "&&" : "||"
+      left = boolean_operand(node.left, operator)
+      result = @asm.alloc
+      take_right = lambda do
+        right = boolean_operand(node.right, operator)
+        @asm.move(right.cell, result)
+        @asm.free(right.cell)
+      end
+
+      if operator == "&&"
+        @asm.if_else(left.cell, nonzero: take_right, zero: -> {})
+      else
+        @asm.if_else(left.cell, nonzero: -> { @asm.inc(result) }, zero: take_right)
+      end
+      Value.new(cell: result, type: BOOLEAN)
+    end
+
     # `left` is already evaluated, `right_node` is not.
     def arithmetic(operator, left, right_node)
       dividing = %i[/ %].include?(operator)
@@ -297,6 +317,12 @@ module Siso
     def integer_operand(node, operator)
       value = compile_expression(node)
       require_type(value, INTEGER, node.location, "operator '#{operator}' requires Integer operands")
+      value
+    end
+
+    def boolean_operand(node, operator)
+      value = compile_expression(node)
+      require_type(value, BOOLEAN, node.location, "operator '#{operator}' requires Boolean operands")
       value
     end
 
