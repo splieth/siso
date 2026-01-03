@@ -20,6 +20,24 @@ class CompileErrorTest < Minitest::Test
     assert_match(/\At\.rb:1:9: error: syntax error: unexpected end-of-input/, message)
   end
 
+  def test_arrays_are_rejected
+    source = %(puts "a"\n[1, 2, 3])
+    message = compile_error(source)
+    assert_equal "t.rb:2:1: error: arrays are not supported", message
+  end
+
+  def test_method_definitions_are_rejected
+    source = "def foo; end"
+    message = compile_error(source)
+    assert_equal "t.rb:1:1: error: method definitions are not supported", message
+  end
+
+  def test_classes_are_rejected
+    source = "class Foo; end"
+    message = compile_error(source)
+    assert_equal "t.rb:1:1: error: classes are not supported", message
+  end
+
   def test_unknown_method_calls_are_rejected
     source = "gets"
     message = compile_error(source)
@@ -42,6 +60,18 @@ class CompileErrorTest < Minitest::Test
     source = 'puts "a", "b"'
     message = compile_error(source)
     assert_equal "t.rb:1:1: error: puts takes at most one argument", message
+  end
+
+  def test_string_interpolation_is_rejected
+    source = 'puts "a#{1}"'
+    message = compile_error(source)
+    assert_equal "t.rb:1:6: error: string interpolation is not supported", message
+  end
+
+  def test_strings_outside_of_puts_and_print_are_rejected
+    source = '"just a string"'
+    message = compile_error(source)
+    assert_equal "t.rb:1:1: error: strings are only supported as a literal argument to puts or print", message
   end
 
   def test_integer_literals_above_255_are_rejected
@@ -72,6 +102,12 @@ class CompileErrorTest < Minitest::Test
     source = "x = 1\nx <<= 2"
     message = compile_error(source)
     assert_equal "t.rb:2:3: error: operator '<<' is not supported", message
+  end
+
+  def test_or_assignment_is_rejected
+    source = "x ||= 1"
+    message = compile_error(source)
+    assert_equal "t.rb:1:1: error: ||= is not supported", message
   end
 
   def test_division_by_a_literal_zero_is_rejected
@@ -208,6 +244,20 @@ class CompileErrorTest < Minitest::Test
     source = "begin\nend while false"
     message = compile_error(source)
     assert_equal "t.rb:1:1: error: begin/end loops are not supported", message
+  end
+
+  def test_break_and_next_are_rejected
+    cases = {
+      "while true\n  break\nend" => "t.rb:2:3: error: break is not supported",
+      "while true\n  next\nend" => "t.rb:2:3: error: next is not supported"
+    }
+    assert_compile_errors(cases)
+  end
+
+  def test_case_is_rejected
+    source = "case 1\nwhen 1 then puts\nend"
+    message = compile_error(source)
+    assert_equal "t.rb:1:1: error: case is not supported", message
   end
 
   def test_constructs_without_a_friendly_name_are_still_rejected

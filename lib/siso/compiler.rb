@@ -30,6 +30,38 @@ module Siso
     }.freeze
     OUTPUT_METHODS = %i[puts print].freeze
 
+    UNSUPPORTED = {
+      Prism::ArrayNode => "arrays are",
+      Prism::HashNode => "hashes are",
+      Prism::DefNode => "method definitions are",
+      Prism::ClassNode => "classes are",
+      Prism::ModuleNode => "modules are",
+      Prism::SymbolNode => "symbols are",
+      Prism::FloatNode => "floats are",
+      Prism::RangeNode => "ranges are",
+      Prism::NilNode => "nil is",
+      Prism::InterpolatedStringNode => "string interpolation is",
+      Prism::BreakNode => "break is",
+      Prism::NextNode => "next is",
+      Prism::ReturnNode => "return is",
+      Prism::CaseNode => "case is",
+      Prism::CaseMatchNode => "case is",
+      Prism::ForNode => "for loops are",
+      Prism::BeginNode => "begin blocks are",
+      Prism::LambdaNode => "lambdas are",
+      Prism::MultiWriteNode => "multiple assignment is",
+      Prism::LocalVariableOrWriteNode => "||= is",
+      Prism::LocalVariableAndWriteNode => "&&= is",
+      Prism::ConstantReadNode => "constants are",
+      Prism::ConstantWriteNode => "constants are",
+      Prism::GlobalVariableReadNode => "global variables are",
+      Prism::GlobalVariableWriteNode => "global variables are",
+      Prism::InstanceVariableReadNode => "instance variables are",
+      Prism::InstanceVariableWriteNode => "instance variables are",
+      Prism::RegularExpressionNode => "regular expressions are",
+      Prism::SelfNode => "self is"
+    }.freeze
+
     def initialize(source, path:)
       @source = source
       @path = path
@@ -335,7 +367,15 @@ module Siso
     end
 
     def unsupported(node)
-      fail_at(node.location, "this Ruby construct is not supported (#{node.class.name.delete_prefix("Prism::")})")
+      message =
+        if node.is_a?(Prism::StringNode)
+          "strings are only supported as a literal argument to puts or print"
+        elsif (what = UNSUPPORTED[node.class])
+          "#{what} not supported"
+        else
+          "this Ruby construct is not supported (#{node.class.name.delete_prefix("Prism::")})"
+        end
+      fail_at(node.location, message)
     end
 
     def fail_at(location, message)
