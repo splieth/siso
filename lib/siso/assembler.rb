@@ -227,8 +227,8 @@ module Siso
       to(cell)
       current = 0
       string.each_byte do |byte|
-        distance = byte - current
-        emit(distance.positive? ? "+" * distance : "-" * -distance)
+        up = (byte - current) % 256
+        emit(up <= 128 ? "+" * up : "-" * (256 - up))
         emit(".")
         current = byte
       end
