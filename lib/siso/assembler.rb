@@ -8,7 +8,7 @@ module Siso
   # Every unallocated cell holds zero. "Consuming" a cell zeroes and frees it.
   # Binary operations consume one operand and return the cell with the result.
   # Comparisons leave 1 or 0, arithmetic wraps at 256.
-  class Assembler
+  class Macros
     def initialize
       @code = +""
       @pointer = 0

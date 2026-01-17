@@ -65,7 +65,7 @@ module Siso
     def initialize(source, path:)
       @source = source
       @path = path
-      @asm = Assembler.new
+      @asm = Macros.new
       @variables = {} # name => Variable
       @assigned = Set.new # names assigned on every path to this point
     end
