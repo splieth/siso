@@ -9,13 +9,21 @@ module Siso
   # Binary operations consume one operand and return the cell with the result.
   # Comparisons leave 1 or 0, arithmetic wraps at 256.
   class Assembler
+    CANCELLING = { "+" => "-", "-" => "+", "<" => ">", ">" => "<" }.freeze
+
     def initialize
-      @code = +""
+      @chunks = []
       @pointer = 0
       @allocated = Set.new
     end
 
-    attr_reader :code
+    # The program so far, minus instruction pairs that cancel out.
+    def code
+      @chunks.join.each_char.with_object([]) do |command, kept|
+        inverse = CANCELLING[command]
+        inverse && inverse == kept.last ? kept.pop : kept << command
+      end.join
+    end
 
     # Lowest free cell.
     def alloc
@@ -260,7 +268,7 @@ module Siso
     private
 
     def emit(code)
-      @code << code
+      @chunks << code
     end
 
     def to(cell)
