@@ -13,6 +13,7 @@ module Siso
   # Ruby lets a variable hold anything at any time. Here every expression is
   # an Integer or a Boolean, and a variable keeps the type it started with.
   class Compiler
+    LINE_WIDTH = 80
     MAX_INTEGER = 255
 
     INTEGER = "Integer"
@@ -77,7 +78,7 @@ module Siso
       end
 
       compile_statements(result.value.statements)
-      @asm.code
+      @asm.code.scan(/.{1,#{LINE_WIDTH}}/o).map { |line| "#{line}\n" }.join
     end
 
     private

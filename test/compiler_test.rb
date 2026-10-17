@@ -422,4 +422,11 @@ class CompilerTest < Minitest::Test
     output = run_siso(source)
     assert_equal "", output
   end
+
+  def test_output_is_wrapped_at_80_columns
+    source = %(puts "#{"siso " * 40}")
+    lines = Siso.compile(source).lines
+    assert_operator lines.length, :>, 1
+    assert lines.all? { |line| line.chomp.length <= 80 }
+  end
 end
