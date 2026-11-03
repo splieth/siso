@@ -38,7 +38,7 @@ about one. It gets approved by people who want it off their screen.
 
 There are other benefits I made up afterwards:
 
-- Brainfuck has eigth commands, so onboarding takes a coffee break.
+- Brainfuck has eight commands, so onboarding takes a coffee break.
 - There are no dependencies to update, because there is nothing to depend on.
 - The language has not had a breaking change since 1993.
 - Whoever maintains the FizzBuzz can never be replaced.
