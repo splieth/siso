@@ -174,6 +174,28 @@ Every test is laid out as Given, When, Then.
 To add a language feature, write the building block in the assembler with a
 test first. Then teach the compiler the Prism node and add an example.
 
+## FAQ
+
+### Should I use this in production?
+
+I can't stop you.
+
+### Will it support methods, arrays or strings?
+
+Each of those is a weekend, and I have plans.
+
+### Is the generated code fast?
+
+No.
+
+### If you hate Ruby, why is the compiler written in Ruby?
+
+The Ruby parser lives there and needs no build step. Laziness beat principle.
+
+### Why is it called siso?
+
+Shit in, shit out. The first half is Ruby and the second half is on me.
+
 ## License
 
 MIT
